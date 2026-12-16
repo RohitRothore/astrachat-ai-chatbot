@@ -1,0 +1,10 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
+export default function Home(){
+ const router=useRouter(); const [mode,setMode]=useState<'login'|'register'>('login'); const [name,setName]=useState(''); const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
+ useEffect(()=>{if(localStorage.getItem('chatbot_token'))router.replace('/chat')},[router]);
+ async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const data=await api(`/auth/${mode}`,{method:'POST',body:JSON.stringify(mode==='register'?{name,email,password}:{email,password})});localStorage.setItem('chatbot_token',data.accessToken);localStorage.setItem('chatbot_user',JSON.stringify(data.user));router.push('/chat')}catch(err:any){setError(err.message)}finally{setBusy(false)}}
+ return <main className="form"><div style={{fontSize:26,fontWeight:700}}>✦ AstraChat</div><p className="muted">Your AI-powered conversation space</p><h2>{mode==='login'?'Welcome back':'Create your account'}</h2><form onSubmit={submit}>{mode==='register'&&<><label>Name</label><input className="field" value={name} onChange={e=>setName(e.target.value)} required minLength={2}/></>}<label>Email</label><input className="field" type="email" value={email} onChange={e=>setEmail(e.target.value)} required/><label>Password</label><input className="field" type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8}/>{error&&<p className="danger">{error}</p>}<button className="primary" style={{width:'100%'}} disabled={busy}>{busy?'Please wait...':mode==='login'?'Sign in':'Create account'}</button></form><p className="muted">{mode==='login'?'New here?':'Already registered?'} <a href="#" onClick={e=>{e.preventDefault();setMode(mode==='login'?'register':'login')}}>{mode==='login'?'Create an account':'Sign in'}</a></p></main>
+}
