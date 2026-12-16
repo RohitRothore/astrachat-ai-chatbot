@@ -2,8 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, API, getToken } from "@/lib/api";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
 type Chat = { _id: string; title: string };
 type Msg = { _id?: string; role: string; content: string };
+
 export default function ChatPage() {
   const router = useRouter();
   const [chats, setChats] = useState<Chat[]>([]);
@@ -319,7 +323,7 @@ export default function ChatPage() {
         </header>
 
         <section className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-4 py-4 sm:px-6 lg:py-7">
-          <div className="flex min-h-0 flex-1 flex-col gap-5 max-h-[47dvh] lg:max-h-full overflow-y-auto overscroll-contain lg:pr-4 pr-2 pl-1 pb-5 chat-scrollbar">
+          <div className="chat-scrollbar flex min-h-0 max-h-[47dvh] flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pb-3 pl-1 pr-2 lg:max-h-full lg:pr-4">
             {messages.length === 0 ? (
               <div className="my-auto flex w-full flex-col items-center py-10 text-center motion-safe:animate-fade-up">
                 <div className="mb-6 grid h-16 w-16 place-items-center rounded-[1.4rem] bg-gradient-to-br from-indigo-500 to-violet-600 text-3xl text-white shadow-xl shadow-indigo-500/25">
@@ -359,7 +363,7 @@ export default function ChatPage() {
               messages.map((m, i) => (
                 <div
                   key={m._id || i}
-                  className={`max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3.5 text-sm leading-7 shadow-sm motion-safe:animate-message-in sm:max-w-[82%] sm:px-5 ${
+                  className={`max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-6 shadow-sm motion-safe:animate-message-in sm:max-w-[82%] sm:px-5 ${
                     m.role === "user"
                       ? "ml-auto rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-500/15"
                       : "mr-auto rounded-bl-md border border-slate-200/80 bg-white text-slate-700 shadow-slate-900/5"
@@ -372,20 +376,30 @@ export default function ChatPage() {
                   >
                     {m.role === "user" ? "You" : "AstraChat"}
                   </p>
-                  <div>
-                    {m.content ||
-                      (busy && m.role !== "user" ? (
+                  <div className="min-w-0">
+                    {m.content ? (
+                      m.role === "assistant" ? (
+                        <div className="markdown-content">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {m.content}
+                          </ReactMarkdown>
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-wrap">{m.content}</p>
+                      )
+                    ) : (
+                      busy &&
+                      m.role === "assistant" && (
                         <span className="inline-flex items-center gap-2 text-slate-400">
                           <span className="flex gap-1">
                             <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 motion-safe:animate-bounce [animation-delay:-.3s]" />
                             <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 motion-safe:animate-bounce [animation-delay:-.15s]" />
                             <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 motion-safe:animate-bounce" />
                           </span>
-                          Thinking
+                          Thinking...
                         </span>
-                      ) : (
-                        ""
-                      ))}
+                      )
+                    )}
                   </div>
                 </div>
               ))
