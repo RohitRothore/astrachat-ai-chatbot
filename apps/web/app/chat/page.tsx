@@ -1,37 +1,353 @@
-'use client';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { api, API, getToken } from '@/lib/api';
-type Chat={_id:string;title:string}; type Msg={_id?:string;role:string;content:string};
-export default function ChatPage(){
- const router=useRouter(); const [chats,setChats]=useState<Chat[]>([]); const [active,setActive]=useState(''); const [messages,setMessages]=useState<Msg[]>([]); const [text,setText]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState(''); const [user,setUser]=useState<any>(null);
- useEffect(()=>{const t=getToken();if(!t){router.replace('/');return}setUser(JSON.parse(localStorage.getItem('chatbot_user')||'{}'));loadChats()},[]);
- async function loadChats(){try{const rows=await api('/chat/conversations');setChats(rows);if(rows.length&&!active)openChat(rows[0]._id)}catch(e:any){setError(e.message)}}
- async function openChat(id:string){setActive(id);try{const d=await api(`/chat/conversations/${id}`);setMessages(d.messages)}catch(e:any){setError(e.message)}}
- async function newChat(){try{const c=await api('/chat/conversations',{method:'POST'});setChats(v=>[c,...v]);setActive(c._id);setMessages([])}catch(e:any){setError(e.message)}}
- async function send(e:React.FormEvent){
-  e.preventDefault();if(!text.trim()||busy)return;let id=active;if(!id){const c=await api('/chat/conversations',{method:'POST'});id=c._id;setActive(id);setChats(v=>[c,...v])}
-  const content=text.trim();setText('');setBusy(true);setError('');setMessages(v=>[...v,{role:'user',content},{role:'assistant',content:''}]);
-  try{
-   const response=await fetch(`${API}/chat/conversations/${id}/messages`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${getToken()}`},body:JSON.stringify({message:content})});
-   if(!response.ok||!response.body)throw new Error('Unable to start response');
-   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',answer='';
-   while(true){
-    const {value,done}=await reader.read();if(done)break;
-    buffer+=decoder.decode(value,{stream:true});const events=buffer.split('\n\n');buffer=events.pop()||'';
-    for(const ev of events){
-     const line=ev.split('\n').find(x=>x.startsWith('data:'));if(!line)continue;
-     const raw=line.slice(5).trim();if(raw==='[DONE]')continue;
-     let item:{message?:string;text?:string};
-     try{item=JSON.parse(raw)}catch{continue}
-     if(ev.split('\n').some(x=>x.trim()==='event: error'))throw new Error(item.message||'Chat failed');
-     answer+=item.text||'';setMessages(v=>{const copy=[...v];copy[copy.length-1]={role:'assistant',content:answer};return copy});
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { api, API, getToken } from "@/lib/api";
+type Chat = { _id: string; title: string };
+type Msg = { _id?: string; role: string; content: string };
+export default function ChatPage() {
+  const router = useRouter();
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [active, setActive] = useState("");
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [user, setUser] = useState<any>(null);
+  useEffect(() => {
+    const t = getToken();
+    if (!t) {
+      router.replace("/");
+      return;
     }
-   }
-   await loadChats();
-  }catch(err:any){setError(err.message);setMessages(v=>v.slice(0,-1))}finally{setBusy(false)}
- }
- async function remove(id:string){if(!confirm('Delete this conversation?'))return;await api(`/chat/conversations/${id}`,{method:'DELETE'});const next=chats.filter(c=>c._id!==id);setChats(next);if(active===id){setActive(next[0]?next[0]._id:'');setMessages([]);if(next[0])openChat(next[0]._id)}}
- function logout(){localStorage.removeItem('chatbot_token');localStorage.removeItem('chatbot_user');router.push('/')}
- return <div className="shell"><aside className="sidebar"><div className="brand">✦ AstraChat</div><button className="sidebtn" onClick={newChat}>＋ New chat</button><div className="muted" style={{color:'#9ca3af',marginTop:14}}>RECENT CHATS</div><div style={{overflowY:'auto',flex:1}}>{chats.map(c=><div key={c._id} className={`chatlink ${active===c._id?'active':''}`} onClick={()=>openChat(c._id)} title={c.title}>{c.title}<button onClick={e=>{e.stopPropagation();remove(c._id)}} style={{float:'right',background:'none',border:0,color:'#9ca3af'}}>×</button></div>)}</div><button className="sidebtn" onClick={()=>router.push('/admin')}>Admin dashboard</button><button className="sidebtn" onClick={logout}>Sign out</button></aside><main className="main"><header className="topbar"><strong>AI Assistant</strong><span className="muted">{user?.email||''}</span></header><section className="content"><div className="messages">{messages.length===0?<div className="welcome"><h1>What can I help with?</h1><p className="muted">Ask a question, explore an idea, or get help with your work.</p></div>:messages.map((m,i)=><div key={m._id||i} className={`bubble ${m.role==='user'?'user':'assistant'}`}><strong>{m.role==='user'?'You':'AstraChat'}</strong><div>{m.content|| (busy?'Thinking…':'')}</div></div>)}</div>{error&&<p className="danger">{error}</p>}<form className="composer" onSubmit={send}><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Message AstraChat..." onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();(e.currentTarget.form as HTMLFormElement)?.requestSubmit()}}}/><button className="primary" disabled={busy||!text.trim()}>{busy?'…':'Send'}</button></form><p className="muted" style={{textAlign:'center'}}>AI can make mistakes. Verify important information.</p></section></main></div>
+    setUser(JSON.parse(localStorage.getItem("chatbot_user") || "{}"));
+    loadChats();
+  }, []);
+  async function loadChats() {
+    try {
+      const rows = await api("/chat/conversations");
+      setChats(rows);
+      if (rows.length && !active) openChat(rows[0]._id);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+  async function openChat(id: string) {
+    setActive(id);
+    try {
+      const d = await api(`/chat/conversations/${id}`);
+      setMessages(d.messages);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+  async function newChat() {
+    try {
+      const c = await api("/chat/conversations", { method: "POST" });
+      setChats((v) => [c, ...v]);
+      setActive(c._id);
+      setMessages([]);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    let id = active;
+    if (!id) {
+      const c = await api("/chat/conversations", { method: "POST" });
+      id = c._id;
+      setActive(id);
+      setChats((v) => [c, ...v]);
+    }
+    const content = text.trim();
+    setText("");
+    setBusy(true);
+    setError("");
+    setMessages((v) => [
+      ...v,
+      { role: "user", content },
+      { role: "assistant", content: "" },
+    ]);
+    try {
+      const response = await fetch(`${API}/chat/conversations/${id}/messages`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken()}`,
+        },
+        body: JSON.stringify({ message: content }),
+      });
+      if (!response.ok || !response.body)
+        throw new Error("Unable to start response");
+      const reader = response.body.getReader(),
+        decoder = new TextDecoder();
+      let buffer = "",
+        answer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() || "";
+        for (const ev of events) {
+          const line = ev.split("\n").find((x) => x.startsWith("data:"));
+          if (!line) continue;
+          const raw = line.slice(5).trim();
+          if (raw === "[DONE]") continue;
+          let item: { message?: string; text?: string };
+          try {
+            item = JSON.parse(raw);
+          } catch {
+            continue;
+          }
+          if (ev.split("\n").some((x) => x.trim() === "event: error"))
+            throw new Error(item.message || "Chat failed");
+          answer += item.text || "";
+          setMessages((v) => {
+            const copy = [...v];
+            copy[copy.length - 1] = { role: "assistant", content: answer };
+            return copy;
+          });
+        }
+      }
+      await loadChats();
+    } catch (err: any) {
+      setError(err.message);
+      setMessages((v) => v.slice(0, -1));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(id: string) {
+    if (!confirm("Delete this conversation?")) return;
+    await api(`/chat/conversations/${id}`, { method: "DELETE" });
+    const next = chats.filter((c) => c._id !== id);
+    setChats(next);
+    if (active === id) {
+      setActive(next[0] ? next[0]._id : "");
+      setMessages([]);
+      if (next[0]) openChat(next[0]._id);
+    }
+  }
+  function logout() {
+    localStorage.removeItem("chatbot_token");
+    localStorage.removeItem("chatbot_user");
+    router.push("/");
+  }
+  return (
+    <div className="flex min-h-screen flex-col bg-gradient-to-br from-slate-50 via-white to-indigo-50/60 lg:flex-row">
+      <aside className="flex w-full flex-row flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950 p-3 text-white shadow-xl shadow-slate-950/10 lg:h-screen lg:w-72 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-3 lg:overflow-hidden lg:p-5">
+        <div className="flex w-full items-center justify-between lg:px-1">
+          <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-violet-500 text-xl shadow-lg shadow-indigo-500/25">
+              ✦
+            </span>
+            AstraChat
+          </div>
+          <span className="hidden items-center gap-1.5 rounded-full bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 lg:flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            Online
+          </span>
+        </div>
+
+        <button
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/30 transition duration-200 hover:-translate-y-0.5 hover:from-indigo-400 hover:to-violet-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400/30 lg:flex-none lg:justify-start lg:px-4"
+          onClick={newChat}
+          type="button"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">＋</span>
+          New chat
+        </button>
+
+        <div className="hidden px-2 pt-3 text-[10px] font-semibold tracking-[0.18em] text-slate-500 lg:block">
+          RECENT CONVERSATIONS
+        </div>
+        <div className="order-5 flex max-h-11 w-full min-w-0 flex-row gap-1 overflow-x-auto lg:order-none lg:max-h-none lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
+          {chats.length === 0 ? (
+            <p className="hidden px-2 py-3 text-xs leading-5 text-slate-500 lg:block">
+              Your conversations will show up here.
+            </p>
+          ) : (
+            chats.map((c) => (
+              <div
+                className="group relative flex min-w-[145px] items-center lg:min-w-0"
+                key={c._id}
+              >
+                <button
+                  aria-current={active === c._id ? "page" : undefined}
+                  className={`min-w-0 flex-1 truncate rounded-xl border px-3 py-2.5 pr-9 text-left text-xs transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                    active === c._id
+                      ? "border-white/10 bg-white/10 text-white shadow-inner shadow-white/5"
+                      : "border-transparent text-slate-400 hover:border-white/5 hover:bg-white/5 hover:text-slate-100"
+                  }`}
+                  onClick={() => openChat(c._id)}
+                  title={c.title}
+                  type="button"
+                >
+                  {c.title}
+                </button>
+                <button
+                  aria-label={`Delete conversation: ${c.title}`}
+                  className="absolute right-1 grid h-7 w-7 place-items-center rounded-lg text-slate-500 opacity-100 transition hover:bg-rose-500/15 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
+                  onClick={() => remove(c._id)}
+                  type="button"
+                >
+                  ×
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="flex w-full gap-2 border-t border-white/10 pt-2 lg:flex-col">
+          <button
+            className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            onClick={() => router.push("/admin")}
+            type="button"
+          >
+            <span aria-hidden="true">▦</span>
+            Admin dashboard
+          </button>
+          <button
+            className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            onClick={logout}
+            type="button"
+          >
+            <span aria-hidden="true">↗</span>
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-screen">
+        <header className="sticky top-0 z-10 flex h-16 flex-none items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl sm:px-7">
+          <div>
+            <p className="text-sm font-semibold text-slate-800">AI Assistant</p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              A space to think, create, and explore
+            </p>
+          </div>
+          {user?.email && (
+            <span className="max-w-[45%] truncate rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-sm">
+              {user.email}
+            </span>
+          )}
+        </header>
+
+        <section className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-4 py-4 sm:px-6 lg:py-7">
+          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-1 pb-5">
+            {messages.length === 0 ? (
+              <div className="my-auto flex w-full flex-col items-center py-10 text-center motion-safe:animate-fade-up">
+                <div className="mb-6 grid h-16 w-16 place-items-center rounded-[1.4rem] bg-gradient-to-br from-indigo-500 to-violet-600 text-3xl text-white shadow-xl shadow-indigo-500/25">
+                  ✦
+                </div>
+                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600">
+                  Your thinking partner
+                </p>
+                <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+                  What can I help with?
+                </h1>
+                <p className="mt-3 max-w-md text-sm leading-6 text-slate-500 sm:text-base">
+                  Ask a question, explore an idea, or get help with your work.
+                  There&apos;s no wrong place to start.
+                </p>
+                <div className="mt-8 grid w-full max-w-xl gap-2 sm:grid-cols-3">
+                  {[
+                    "Help me brainstorm an idea",
+                    "Explain something simply",
+                    "Help me write a plan",
+                  ].map((prompt) => (
+                    <button
+                      className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-left text-xs font-medium leading-5 text-slate-600 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:text-indigo-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/15"
+                      key={prompt}
+                      onClick={() => setText(prompt)}
+                      type="button"
+                    >
+                      <span className="mb-1 block text-base text-indigo-500">
+                        ↗
+                      </span>
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((m, i) => (
+                <div
+                  key={m._id || i}
+                  className={`max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3.5 text-sm leading-7 shadow-sm motion-safe:animate-message-in sm:max-w-[82%] sm:px-5 ${
+                    m.role === "user"
+                      ? "ml-auto rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-500/15"
+                      : "mr-auto rounded-bl-md border border-slate-200/80 bg-white text-slate-700 shadow-slate-900/5"
+                  }`}
+                >
+                  <p
+                    className={`mb-1 text-[11px] font-semibold tracking-wide ${
+                      m.role === "user" ? "text-indigo-100" : "text-indigo-600"
+                    }`}
+                  >
+                    {m.role === "user" ? "You" : "AstraChat"}
+                  </p>
+                  <div>
+                    {m.content ||
+                      (busy && m.role !== "user" ? (
+                        <span className="inline-flex items-center gap-2 text-slate-400">
+                          <span className="flex gap-1">
+                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 motion-safe:animate-bounce [animation-delay:-.3s]" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 motion-safe:animate-bounce [animation-delay:-.15s]" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 motion-safe:animate-bounce" />
+                          </span>
+                          Thinking
+                        </span>
+                      ) : (
+                        ""
+                      ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          {error && (
+            <p
+              className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+          <form
+            className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_12px_36px_-18px_rgba(30,41,59,0.28)] transition focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10 sm:gap-3 sm:p-3"
+            onSubmit={send}
+          >
+            <textarea
+              aria-label="Message AstraChat"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-2.5 py-2 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400"
+              placeholder="Message AstraChat..."
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  (e.currentTarget.form as HTMLFormElement)?.requestSubmit();
+                }
+              }}
+            />
+            <button
+              aria-label={busy ? "Sending message" : "Send message"}
+              className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-600/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:px-5"
+              disabled={busy || !text.trim()}
+              type="submit"
+            >
+              {busy ? "Sending" : "Send"}
+              {!busy && <span aria-hidden="true">↑</span>}
+            </button>
+          </form>
+          <p className="mt-3 text-center text-[11px] leading-5 text-slate-400">
+            AI can make mistakes. Verify important information.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
 }
