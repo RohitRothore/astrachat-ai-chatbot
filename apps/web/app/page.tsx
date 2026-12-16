@@ -109,7 +109,9 @@ export default function Home() {
                 {mode === "login" ? "WELCOME BACK" : "GET STARTED"}
               </p>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
-                {mode === "login" ? "Sign in to AstraChat" : "Create your account"}
+                {mode === "login"
+                  ? "Sign in to AstraChat"
+                  : "Create your account"}
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 {mode === "login"
@@ -262,7 +264,9 @@ export default function Home() {
             </form>
 
             <p className="mt-7 text-center text-sm text-slate-500">
-              {mode === "login" ? "New to AstraChat?" : "Already have an account?"}{" "}
+              {mode === "login"
+                ? "New to AstraChat?"
+                : "Already have an account?"}{" "}
               <button
                 className="font-semibold text-indigo-600 transition hover:text-indigo-500 hover:underline focus-visible:rounded-sm"
                 onClick={() => {

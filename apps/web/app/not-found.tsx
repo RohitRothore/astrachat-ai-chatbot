@@ -40,7 +40,9 @@ export default function NotFound() {
             →
           </span>
         </Link>
-        <p className="mt-10 text-xs text-slate-600">ASTRACHAT · YOUR IDEAS, IN MOTION</p>
+        <p className="mt-10 text-xs text-slate-600">
+          ASTRACHAT · YOUR IDEAS, IN MOTION
+        </p>
       </section>
     </main>
   );

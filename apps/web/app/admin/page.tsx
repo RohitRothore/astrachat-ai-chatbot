@@ -43,9 +43,7 @@ export default function Admin() {
       });
       setUsers((current) =>
         current.map((item) =>
-          item._id === user._id
-            ? { ...item, isActive: !item.isActive }
-            : item,
+          item._id === user._id ? { ...item, isActive: !item.isActive } : item,
         ),
       );
     } catch (err) {
@@ -92,7 +90,9 @@ export default function Admin() {
             className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-700"
             role="alert"
           >
-            <span aria-hidden="true" className="font-bold">!</span>
+            <span aria-hidden="true" className="font-bold">
+              !
+            </span>
             <p>
               {error}
               <span className="mt-1 block text-rose-600/80">
@@ -233,7 +233,9 @@ export default function Admin() {
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${
-                                user.isActive ? "bg-emerald-500" : "bg-slate-400"
+                                user.isActive
+                                  ? "bg-emerald-500"
+                                  : "bg-slate-400"
                               }`}
                             />
                             {user.isActive ? "Active" : "Disabled"}
