@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, API, getToken } from "@/lib/api";
 type Chat = { _id: string; title: string };
@@ -13,15 +13,49 @@ export default function ChatPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [user, setUser] = useState<any>(null);
+  const [chatSearch, setChatSearch] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Chat | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageInputRef = useRef<HTMLTextAreaElement>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     const t = getToken();
     if (!t) {
       router.replace("/");
       return;
     }
-    setUser(JSON.parse(localStorage.getItem("chatbot_user") || "{}"));
+    try {
+      setUser(JSON.parse(localStorage.getItem("chatbot_user") || "{}"));
+    } catch {
+      setUser({});
+    }
     loadChats();
   }, []);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: busy ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [messages, busy]);
+
+  useEffect(() => {
+    if (!pendingDelete) return;
+    cancelDeleteRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !deleting) setPendingDelete(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingDelete, deleting]);
+
+  const filteredChats = chats.filter((chat) =>
+    chat.title.toLowerCase().includes(chatSearch.trim().toLowerCase()),
+  );
+
   async function loadChats() {
     try {
       const rows = await api("/chat/conversations");
@@ -52,24 +86,26 @@ export default function ChatPage() {
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || busy) return;
-    let id = active;
-    if (!id) {
-      const c = await api("/chat/conversations", { method: "POST" });
-      id = c._id;
-      setActive(id);
-      setChats((v) => [c, ...v]);
-    }
     const content = text.trim();
+    if (!content || busy) return;
     setText("");
     setBusy(true);
     setError("");
-    setMessages((v) => [
-      ...v,
-      { role: "user", content },
-      { role: "assistant", content: "" },
-    ]);
+    let id = active;
+    let optimisticMessageAdded = false;
     try {
+      if (!id) {
+        const c = await api("/chat/conversations", { method: "POST" });
+        id = c._id;
+        setActive(id);
+        setChats((v) => [c, ...v]);
+      }
+      setMessages((v) => [
+        ...v,
+        { role: "user", content },
+        { role: "assistant", content: "" },
+      ]);
+      optimisticMessageAdded = true;
       const response = await fetch(`${API}/chat/conversations/${id}/messages`, {
         method: "POST",
         headers: {
@@ -113,23 +149,43 @@ export default function ChatPage() {
       }
       await loadChats();
     } catch (err: any) {
-      setError(err.message);
-      setMessages((v) => v.slice(0, -1));
+      setError(err instanceof Error ? err.message : "Unable to send message.");
+      if (optimisticMessageAdded) setMessages((v) => v.slice(0, -1));
+      else setText(content);
     } finally {
       setBusy(false);
     }
   }
+
   async function remove(id: string) {
-    if (!confirm("Delete this conversation?")) return;
-    await api(`/chat/conversations/${id}`, { method: "DELETE" });
-    const next = chats.filter((c) => c._id !== id);
-    setChats(next);
-    if (active === id) {
-      setActive(next[0] ? next[0]._id : "");
-      setMessages([]);
-      if (next[0]) openChat(next[0]._id);
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await api(`/chat/conversations/${id}`, { method: "DELETE" });
+      const next = chats.filter((c) => c._id !== id);
+      setChats(next);
+      setPendingDelete(null);
+      if (active === id) {
+        setActive(next[0] ? next[0]._id : "");
+        setMessages([]);
+        if (next[0]) openChat(next[0]._id);
+      }
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete this conversation.",
+      );
+    } finally {
+      setDeleting(false);
     }
   }
+
+  function choosePrompt(prompt: string) {
+    setText(prompt);
+    messageInputRef.current?.focus();
+  }
+
   function logout() {
     localStorage.removeItem("chatbot_token");
     localStorage.removeItem("chatbot_user");
@@ -156,20 +212,44 @@ export default function ChatPage() {
           onClick={newChat}
           type="button"
         >
-          <span aria-hidden="true" className="text-lg leading-none">＋</span>
+          <span aria-hidden="true" className="text-lg leading-none">
+            ＋
+          </span>
           New chat
         </button>
 
         <div className="hidden px-2 pt-3 text-[10px] font-semibold tracking-[0.18em] text-slate-500 lg:block">
           RECENT CONVERSATIONS
         </div>
+        {chats.length > 3 && (
+          <label className="relative order-4 w-full lg:order-none">
+            <span className="sr-only">Search conversations</span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500"
+            >
+              ⌕
+            </span>
+            <input
+              className="w-full rounded-xl border border-white/10 bg-white/5 py-2 pl-9 pr-3 text-xs text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-400/60 focus:bg-white/10 focus:ring-4 focus:ring-indigo-400/10"
+              onChange={(event) => setChatSearch(event.target.value)}
+              placeholder="Search conversations"
+              type="search"
+              value={chatSearch}
+            />
+          </label>
+        )}
         <div className="order-5 flex max-h-11 w-full min-w-0 flex-row gap-1 overflow-x-auto lg:order-none lg:max-h-none lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
           {chats.length === 0 ? (
             <p className="hidden px-2 py-3 text-xs leading-5 text-slate-500 lg:block">
               Your conversations will show up here.
             </p>
+          ) : filteredChats.length === 0 ? (
+            <p className="px-2 py-3 text-xs leading-5 text-slate-500">
+              No conversations match that search.
+            </p>
           ) : (
-            chats.map((c) => (
+            filteredChats.map((c) => (
               <div
                 className="group relative flex min-w-[145px] items-center lg:min-w-0"
                 key={c._id}
@@ -190,7 +270,10 @@ export default function ChatPage() {
                 <button
                   aria-label={`Delete conversation: ${c.title}`}
                   className="absolute right-1 grid h-7 w-7 place-items-center rounded-lg text-slate-500 opacity-100 transition hover:bg-rose-500/15 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
-                  onClick={() => remove(c._id)}
+                  onClick={() => {
+                    setDeleteError("");
+                    setPendingDelete(c);
+                  }}
                   type="button"
                 >
                   ×
@@ -236,7 +319,7 @@ export default function ChatPage() {
         </header>
 
         <section className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-4 py-4 sm:px-6 lg:py-7">
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-1 pb-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-5 max-h-[47dvh] lg:max-h-full overflow-y-auto overscroll-contain lg:pr-4 pr-2 pl-1 pb-5 chat-scrollbar">
             {messages.length === 0 ? (
               <div className="my-auto flex w-full flex-col items-center py-10 text-center motion-safe:animate-fade-up">
                 <div className="mb-6 grid h-16 w-16 place-items-center rounded-[1.4rem] bg-gradient-to-br from-indigo-500 to-violet-600 text-3xl text-white shadow-xl shadow-indigo-500/25">
@@ -261,7 +344,7 @@ export default function ChatPage() {
                     <button
                       className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-left text-xs font-medium leading-5 text-slate-600 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:text-indigo-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/15"
                       key={prompt}
-                      onClick={() => setText(prompt)}
+                      onClick={() => choosePrompt(prompt)}
                       type="button"
                     >
                       <span className="mb-1 block text-base text-indigo-500">
@@ -283,7 +366,7 @@ export default function ChatPage() {
                   }`}
                 >
                   <p
-                    className={`mb-1 text-[11px] font-semibold tracking-wide ${
+                    className={`text-md font-semibold tracking-wide ${
                       m.role === "user" ? "text-indigo-100" : "text-indigo-600"
                     }`}
                   >
@@ -307,6 +390,7 @@ export default function ChatPage() {
                 </div>
               ))
             )}
+            <div aria-hidden="true" ref={messagesEndRef} />
           </div>
           {error && (
             <p
@@ -322,6 +406,7 @@ export default function ChatPage() {
           >
             <textarea
               aria-label="Message AstraChat"
+              ref={messageInputRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
               className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-2.5 py-2 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400"
@@ -348,6 +433,67 @@ export default function ChatPage() {
           </p>
         </section>
       </main>
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4 backdrop-blur-sm motion-safe:animate-fade-up"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deleting) {
+              setPendingDelete(null);
+            }
+          }}
+        >
+          <section
+            aria-labelledby="delete-dialog-title"
+            aria-modal="true"
+            className="w-full max-w-md rounded-3xl border border-white/70 bg-white p-6 shadow-2xl shadow-slate-950/30 sm:p-7"
+            role="alertdialog"
+          >
+            <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-xl text-rose-600">
+              !
+            </div>
+            <h2
+              className="text-lg font-semibold tracking-tight text-slate-900"
+              id="delete-dialog-title"
+            >
+              Delete this conversation?
+            </h2>
+            <p className="mt-2 break-words text-sm leading-6 text-slate-500">
+              <span className="font-medium text-slate-700">
+                “{pendingDelete.title}”
+              </span>{" "}
+              will be permanently removed. This can&apos;t be undone.
+            </p>
+            {deleteError && (
+              <p
+                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+                role="alert"
+              >
+                {deleteError}
+              </p>
+            )}
+            <div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-500/15 disabled:opacity-50"
+                disabled={deleting}
+                id="cancel-delete"
+                onClick={() => setPendingDelete(null)}
+                ref={cancelDeleteRef}
+                type="button"
+              >
+                Keep conversation
+              </button>
+              <button
+                className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-500/25 disabled:cursor-wait disabled:opacity-60"
+                disabled={deleting}
+                onClick={() => remove(pendingDelete._id)}
+                type="button"
+              >
+                {deleting ? "Deleting..." : "Delete conversation"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

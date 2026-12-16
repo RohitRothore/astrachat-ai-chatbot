@@ -10,8 +10,17 @@ export default function Home() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const passwordStrength =
+    password.length < 8
+      ? 0
+      : [
+          password.length >= 12,
+          /[a-z]/.test(password) && /[A-Z]/.test(password),
+          /[\d\W]/.test(password),
+        ].filter(Boolean).length + 1;
 
   useEffect(() => {
     if (localStorage.getItem("chatbot_token")) router.replace("/chat");
@@ -147,12 +156,25 @@ export default function Home() {
                 />
               </div>
               <div>
-                <label
-                  className="mb-2 block text-sm font-medium text-slate-700"
-                  htmlFor="password"
-                >
-                  Password
-                </label>
+                <div className="mb-2 flex items-center justify-between">
+                  <label
+                    className="text-sm font-medium text-slate-700"
+                    htmlFor="password"
+                  >
+                    Password
+                  </label>
+                  <button
+                    aria-label={
+                      showPassword ? "Hide characters" : "Show characters"
+                    }
+                    aria-pressed={showPassword}
+                    className="rounded-md text-xs font-semibold text-indigo-600 transition hover:text-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    type="button"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
                 <input
                   autoComplete={
                     mode === "login" ? "current-password" : "new-password"
@@ -162,9 +184,51 @@ export default function Home() {
                   minLength={8}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   value={password}
                 />
+                {mode === "register" && password && (
+                  <div
+                    aria-live="polite"
+                    className="mt-2"
+                    id="password-strength"
+                  >
+                    <div className="flex gap-1.5" aria-hidden="true">
+                      {[0, 1, 2, 3].map((level) => (
+                        <span
+                          className={`h-1 flex-1 rounded-full transition-colors ${
+                            passwordStrength > level
+                              ? passwordStrength > 2
+                                ? "bg-emerald-500"
+                                : passwordStrength > 1
+                                  ? "bg-amber-400"
+                                  : "bg-rose-400"
+                              : "bg-slate-200"
+                          }`}
+                          key={level}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      Password strength:{" "}
+                      <span className="font-medium text-slate-700">
+                        {
+                          [
+                            "Use 8+ characters",
+                            "Weak",
+                            "Fair",
+                            "Good",
+                            "Strong",
+                          ][passwordStrength]
+                        }
+                      </span>
+                      <span className="sr-only">
+                        . Use at least 8 characters, with a mix of letters,
+                        numbers, and symbols.
+                      </span>
+                    </p>
+                  </div>
+                )}
               </div>
 
               {error && (
@@ -203,6 +267,7 @@ export default function Home() {
                 className="font-semibold text-indigo-600 transition hover:text-indigo-500 hover:underline focus-visible:rounded-sm"
                 onClick={() => {
                   setError("");
+                  setShowPassword(false);
                   setMode(mode === "login" ? "register" : "login");
                 }}
                 type="button"
