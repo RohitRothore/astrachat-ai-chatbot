@@ -4,6 +4,10 @@ AstraChat is a full-stack AI-powered chat application built with **Next.js, Type
 
 > A full-stack Generative AI portfolio project.
 
+## Live Demo
+
+Try AstraChat here: **[https://astrachat-ai-chatbot.vercel.app/](https://astrachat-ai-chatbot.vercel.app/)**
+
 ## Screenshots
 
 ### Chat Interface
