@@ -6,7 +6,25 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 type Chat = { _id: string; title: string };
-type Msg = { _id?: string; role: string; content: string };
+type Source = {
+  citation: number;
+  documentId: string;
+  fileName: string;
+  chunkIndex: number;
+  pageNumber?: number;
+  excerpt: string;
+};
+type KnowledgeDocument = {
+  _id: string;
+  originalName: string;
+  chunkCount: number;
+};
+type Msg = {
+  _id?: string;
+  role: string;
+  content: string;
+  sources?: Source[];
+};
 
 export default function ChatPage() {
   const router = useRouter();
@@ -21,9 +39,13 @@ export default function ChatPage() {
   const [pendingDelete, setPendingDelete] = useState<Chat | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
+  const [uploadingDocument, setUploadingDocument] = useState(false);
+  const [documentError, setDocumentError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const t = getToken();
@@ -37,6 +59,7 @@ export default function ChatPage() {
       setUser({});
     }
     loadChats();
+    loadDocuments();
   }, []);
 
   useEffect(() => {
@@ -67,6 +90,68 @@ export default function ChatPage() {
       if (rows.length && !active) openChat(rows[0]._id);
     } catch (e: any) {
       setError(e.message);
+    }
+  }
+  async function loadDocuments() {
+    try {
+      const rows = await api("/chat/documents");
+      setDocuments(rows);
+    } catch (e) {
+      setDocumentError(
+        e instanceof Error ? e.message : "Unable to load your documents.",
+      );
+    }
+  }
+  async function uploadDocument(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setUploadingDocument(true);
+    setDocumentError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch(`${API}/chat/documents`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken()}` },
+        body,
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = Array.isArray(result.message)
+          ? result.message.join(", ")
+          : result.message;
+        throw new Error(message || "Unable to upload this document.");
+      }
+      setDocuments((current) => [
+        result,
+        ...current.filter((document) => document._id !== result._id),
+      ]);
+    } catch (e) {
+      setDocumentError(
+        e instanceof Error ? e.message : "Unable to upload this document.",
+      );
+    } finally {
+      input.value = "";
+      setUploadingDocument(false);
+    }
+  }
+  async function removeDocument(document: KnowledgeDocument) {
+    if (
+      !window.confirm(`Remove "${document.originalName}" from your documents?`)
+    )
+      return;
+    setDocumentError("");
+    try {
+      await api(`/chat/documents/${document._id}`, { method: "DELETE" });
+      setDocuments((current) =>
+        current.filter((item) => item._id !== document._id),
+      );
+    } catch (e) {
+      setDocumentError(
+        e instanceof Error ? e.message : "Unable to remove this document.",
+      );
     }
   }
   async function openChat(id: string) {
@@ -135,7 +220,7 @@ export default function ChatPage() {
           if (!line) continue;
           const raw = line.slice(5).trim();
           if (raw === "[DONE]") continue;
-          let item: { message?: string; text?: string };
+          let item: { message?: string; text?: string; sources?: Source[] };
           try {
             item = JSON.parse(raw);
           } catch {
@@ -143,12 +228,28 @@ export default function ChatPage() {
           }
           if (ev.split("\n").some((x) => x.trim() === "event: error"))
             throw new Error(item.message || "Chat failed");
+          if (Array.isArray(item.sources)) {
+            setMessages((v) => {
+              const copy = [...v];
+              copy[copy.length - 1] = {
+                ...copy[copy.length - 1],
+                sources: item.sources,
+              };
+              return copy;
+            });
+          }
           answer += item.text || "";
-          setMessages((v) => {
-            const copy = [...v];
-            copy[copy.length - 1] = { role: "assistant", content: answer };
-            return copy;
-          });
+          if (item.text) {
+            setMessages((v) => {
+              const copy = [...v];
+              copy[copy.length - 1] = {
+                ...copy[copy.length - 1],
+                role: "assistant",
+                content: answer,
+              };
+              return copy;
+            });
+          }
         }
       }
       await loadChats();
@@ -401,6 +502,29 @@ export default function ChatPage() {
                       )
                     )}
                   </div>
+                  {m.sources?.length ? (
+                    <div className="mt-3 border-t border-slate-100 pt-2">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Sources
+                      </p>
+                      {m.sources.map((source) => (
+                        <details
+                          className="rounded-lg px-2 py-1 text-xs text-indigo-700 hover:bg-indigo-50"
+                          key={`${source.documentId}-${source.chunkIndex}-${source.citation}`}
+                        >
+                          <summary className="cursor-pointer">
+                            [{source.citation}] {source.fileName}
+                            {source.pageNumber
+                              ? ` · page ${source.pageNumber}`
+                              : ` · passage ${source.chunkIndex + 1}`}
+                          </summary>
+                          <p className="mt-1 whitespace-pre-wrap text-slate-600">
+                            {source.excerpt}
+                          </p>
+                        </details>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ))
             )}
@@ -414,6 +538,71 @@ export default function ChatPage() {
               {error}
             </p>
           )}
+          <section
+            aria-label="Knowledge documents"
+            className="mb-3 rounded-2xl border border-indigo-100 bg-white/80 p-3 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-slate-700">
+                  Ask about your documents
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {documents.length}/10 documents · PDF, TXT, or Markdown · up
+                  to 5 MB each
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Text is sent to Gemini for embeddings and relevant answer
+                  context.
+                </p>
+              </div>
+              <button
+                className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={uploadingDocument || documents.length >= 10}
+                onClick={() => documentInputRef.current?.click()}
+                type="button"
+              >
+                {uploadingDocument ? "Indexing…" : "Add document"}
+              </button>
+              <input
+                accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown"
+                className="sr-only"
+                onChange={uploadDocument}
+                ref={documentInputRef}
+                type="file"
+              />
+            </div>
+            {documents.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {documents.map((document) => (
+                  <li
+                    className="flex max-w-full items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700"
+                    key={document._id}
+                  >
+                    <span
+                      className="max-w-48 truncate"
+                      title={document.originalName}
+                    >
+                      {document.originalName}
+                    </span>
+                    <button
+                      aria-label={`Remove ${document.originalName}`}
+                      className="font-semibold text-slate-400 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                      onClick={() => removeDocument(document)}
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {documentError && (
+              <p className="mt-2 text-xs text-rose-700" role="alert">
+                {documentError}
+              </p>
+            )}
+          </section>
           <form
             className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_12px_36px_-18px_rgba(30,41,59,0.28)] transition focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10 sm:gap-3 sm:p-3"
             onSubmit={send}

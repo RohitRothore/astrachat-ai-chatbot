@@ -1,10 +1,15 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+
+type GeminiMessage = { role: string; content: string };
+type GeminiTaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
+
 @Injectable()
 export class AIService {
   constructor(private config: ConfigService) {}
   async *stream(
-    messages: { role: string; content: string }[],
+    messages: GeminiMessage[],
+    systemInstruction?: string,
   ): AsyncGenerator<string> {
     const key = this.config.get<string>("GEMINI_API_KEY");
     if (!key) {
@@ -21,12 +26,18 @@ export class AIService {
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }],
     }));
+    const requestBody = {
+      contents,
+      ...(systemInstruction
+        ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
+        : {}),
+    };
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${key}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents }),
+        body: JSON.stringify(requestBody),
       },
     );
     if (!response.ok || !response.body)
@@ -67,5 +78,69 @@ export class AIService {
     }
     const text = readEvent(buffer);
     if (text) yield text;
+  }
+
+  async embed(texts: string[], taskType: GeminiTaskType): Promise<number[][]> {
+    if (!texts.length) return [];
+
+    const key = this.config.get<string>("GEMINI_API_KEY");
+    if (!key) {
+      throw new ServiceUnavailableException(
+        "Document search requires GEMINI_API_KEY to be configured.",
+      );
+    }
+
+    const configuredModel = this.config.get(
+      "GEMINI_EMBEDDING_MODEL",
+      "gemini-embedding-001",
+    );
+    const model = configuredModel.startsWith("models/")
+      ? configuredModel
+      : `models/${configuredModel}`;
+    const embeddings: number[][] = [];
+
+    for (let start = 0; start < texts.length; start += 50) {
+      const batch = texts.slice(start, start + 50);
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/${model}:batchEmbedContents?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requests: batch.map((text) => ({
+              model,
+              content: { parts: [{ text }] },
+              taskType,
+              outputDimensionality: 768,
+            })),
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Gemini embeddings failed (${response.status}): ${await response.text()}`,
+        );
+      }
+
+      const result = (await response.json()) as {
+        embeddings?: { values?: number[] }[];
+      };
+      if (!result.embeddings || result.embeddings.length !== batch.length) {
+        throw new Error("Gemini returned an invalid embedding response.");
+      }
+      for (const embedding of result.embeddings) {
+        const values = embedding.values;
+        if (
+          !values?.length ||
+          values.some((value) => !Number.isFinite(value))
+        ) {
+          throw new Error("Gemini returned an invalid embedding response.");
+        }
+        embeddings.push(values);
+      }
+    }
+
+    return embeddings;
   }
 }

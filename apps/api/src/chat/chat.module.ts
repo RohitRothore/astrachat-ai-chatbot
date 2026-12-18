@@ -10,10 +10,15 @@ import {
   MessageSchema,
   UsageLog,
   UsageLogSchema,
+  KnowledgeDocument,
+  KnowledgeDocumentSchema,
+  KnowledgeChunk,
+  KnowledgeChunkSchema,
 } from "./schemas";
 import { ChatController } from "./chat.controller";
 import { ChatService } from "./chat.service";
 import { AIService } from "./ai.service";
+import { KnowledgeService } from "./knowledge.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 @Module({
   imports: [
@@ -28,9 +33,11 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
       { name: Conversation.name, schema: ConversationSchema },
       { name: Message.name, schema: MessageSchema },
       { name: UsageLog.name, schema: UsageLogSchema },
+      { name: KnowledgeDocument.name, schema: KnowledgeDocumentSchema },
+      { name: KnowledgeChunk.name, schema: KnowledgeChunkSchema },
     ]),
   ],
   controllers: [ChatController],
-  providers: [ChatService, AIService, JwtAuthGuard],
+  providers: [ChatService, AIService, KnowledgeService, JwtAuthGuard],
 })
 export class ChatModule {}
