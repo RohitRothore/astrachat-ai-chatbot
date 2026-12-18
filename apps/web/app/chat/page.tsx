@@ -348,9 +348,9 @@ export default function ChatPage() {
     router.push("/");
   }
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-br from-slate-50 via-white to-indigo-50/60 lg:flex-row">
-      <aside className="flex w-full flex-row flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950 p-3 text-white shadow-xl shadow-slate-950/10 lg:h-screen lg:w-72 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-3 lg:overflow-hidden lg:p-5">
-        <div className="flex w-full items-center justify-between lg:px-1">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-indigo-50/60 lg:flex-row">
+      <aside className="flex w-full flex-none flex-row flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950 p-2.5 text-white shadow-xl shadow-slate-950/10 sm:p-3 lg:h-screen lg:w-72 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-3 lg:overflow-hidden lg:p-5">
+        <div className="flex min-w-0 flex-1 items-center justify-between lg:w-full lg:flex-none lg:px-1">
           <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-violet-500 text-xl shadow-lg shadow-indigo-500/25">
               ✦
@@ -364,7 +364,7 @@ export default function ChatPage() {
         </div>
 
         <button
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/30 transition duration-200 hover:-translate-y-0.5 hover:from-indigo-400 hover:to-violet-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400/30 lg:flex-none lg:justify-start lg:px-4"
+          className="flex flex-none items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/30 transition duration-200 hover:-translate-y-0.5 hover:from-indigo-400 hover:to-violet-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400/30 lg:justify-start lg:px-4"
           onClick={newChat}
           type="button"
         >
@@ -395,7 +395,7 @@ export default function ChatPage() {
             />
           </label>
         )}
-        <div className="order-5 flex max-h-11 w-full min-w-0 flex-row gap-1 overflow-x-auto lg:order-none lg:max-h-none lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
+        <div className="order-5 flex max-h-11 w-full min-w-0 flex-row gap-1 overflow-x-auto overscroll-x-contain lg:order-none lg:max-h-none lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto">
           {chats.length === 0 ? (
             <p className="hidden px-2 py-3 text-xs leading-5 text-slate-500 lg:block">
               Your conversations will show up here.
@@ -460,7 +460,7 @@ export default function ChatPage() {
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-screen">
-        <header className="sticky top-0 z-10 flex h-16 flex-none items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-xl sm:px-7">
+        <header className="z-10 flex h-14 flex-none items-center justify-between border-b border-slate-200/70 bg-white/90 px-3 backdrop-blur-xl sm:h-16 sm:px-7">
           <div>
             <p className="text-sm font-semibold text-slate-800">AI Assistant</p>
             <p className="mt-0.5 text-[11px] text-slate-400">
@@ -474,8 +474,8 @@ export default function ChatPage() {
           )}
         </header>
 
-        <section className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-4 py-4 sm:px-6 lg:py-7">
-          <div className="chat-scrollbar flex min-h-0 max-h-[47dvh] flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pb-3 pl-1 pr-2 lg:max-h-full lg:pr-4">
+        <section className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-3 py-2 sm:px-6 sm:py-4 lg:py-7">
+          <div className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pb-3 pl-1 pr-1 sm:pr-2 lg:pr-4">
             {messages.length === 0 ? (
               <div className="my-auto flex w-full flex-col items-center py-10 text-center motion-safe:animate-fade-up">
                 <div className="mb-6 grid h-16 w-16 place-items-center rounded-[1.4rem] bg-gradient-to-br from-indigo-500 to-violet-600 text-3xl text-white shadow-xl shadow-indigo-500/25">
@@ -515,7 +515,7 @@ export default function ChatPage() {
               messages.map((m, i) => (
                 <div
                   key={m._id || i}
-                  className={`max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-6 shadow-sm motion-safe:animate-message-in sm:max-w-[82%] sm:px-5 ${
+                  className={`max-w-[96%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm leading-6 shadow-sm motion-safe:animate-message-in sm:max-w-[82%] sm:px-5 ${
                     m.role === "user"
                       ? "ml-auto rounded-br-md bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-500/15"
                       : "mr-auto rounded-bl-md border border-slate-200/80 bg-white text-slate-700 shadow-slate-900/5"
@@ -591,7 +591,7 @@ export default function ChatPage() {
           )}
           <section
             aria-label="Knowledge documents"
-            className="mb-3 rounded-2xl border border-indigo-100 bg-white/80 p-3 shadow-sm"
+            className="mb-2 min-w-0 shrink-0 rounded-2xl border border-indigo-100 bg-white/80 p-2.5 shadow-sm sm:mb-3 sm:p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -626,10 +626,10 @@ export default function ChatPage() {
               />
             </div>
             {documents.length > 0 && (
-              <ul className="mt-2 flex flex-wrap gap-2">
+              <ul className="mt-2 flex max-w-full flex-nowrap gap-2 overflow-x-auto overscroll-x-contain pb-1 sm:flex-wrap sm:overflow-visible">
                 {documents.map((document) => (
                   <li
-                    className="flex max-w-full items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700"
+                    className="flex max-w-[75vw] flex-none items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700 sm:max-w-full"
                     key={document._id}
                   >
                     <span
@@ -657,7 +657,7 @@ export default function ChatPage() {
             )}
           </section>
           <form
-            className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_12px_36px_-18px_rgba(30,41,59,0.28)] transition focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10 sm:gap-3 sm:p-3"
+            className="flex flex-none items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_12px_36px_-18px_rgba(30,41,59,0.28)] transition focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10 sm:gap-3 sm:p-3"
             onSubmit={send}
           >
             <textarea
@@ -665,7 +665,7 @@ export default function ChatPage() {
               ref={messageInputRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-2.5 py-2 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400"
+              className="max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400 sm:max-h-40 sm:resize-y"
               placeholder="Message AstraChat..."
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
@@ -676,7 +676,7 @@ export default function ChatPage() {
             />
             <button
               aria-label={busy ? "Sending message" : "Send message"}
-              className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-600/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:px-5"
+              className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-indigo-600/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:px-5"
               disabled={busy || !text.trim()}
               type="submit"
             >
