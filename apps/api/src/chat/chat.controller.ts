@@ -32,27 +32,37 @@ export class ChatController {
     private chat: ChatService,
     private knowledge: KnowledgeService,
   ) {}
-  @Get("documents") listDocuments(@Req() req: Request) {
-    return this.knowledge.list((req as any).user.sub);
+  @Get("conversations/:id/documents")
+  async listDocuments(@Req() req: Request, @Param("id") id: string) {
+    const userId = (req as any).user.sub;
+    await this.chat.assertOwned(userId, id);
+    return this.knowledge.list(userId, id);
   }
-  @Post("documents")
+  @Post("conversations/:id/documents")
   @UseInterceptors(
     FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }),
   )
-  uploadDocument(
+  async uploadDocument(
     @Req() req: Request,
+    @Param("id") id: string,
     @UploadedFile() file: Express.Multer.File | undefined,
   ) {
     if (!file) {
       throw new BadRequestException("Choose a PDF, TXT, or Markdown file.");
     }
-    return this.knowledge.ingest((req as any).user.sub, file);
+    const userId = (req as any).user.sub;
+    await this.chat.assertOwned(userId, id);
+    return this.knowledge.ingest(userId, id, file);
   }
-  @Delete("documents/:id") removeDocument(
+  @Delete("conversations/:id/documents/:documentId")
+  async removeDocument(
     @Req() req: Request,
     @Param("id") id: string,
+    @Param("documentId") documentId: string,
   ) {
-    return this.knowledge.remove((req as any).user.sub, id);
+    const userId = (req as any).user.sub;
+    await this.chat.assertOwned(userId, id);
+    return this.knowledge.remove(userId, id, documentId);
   }
   @Get("conversations") list(@Req() req: Request) {
     return this.chat.list((req as any).user.sub);

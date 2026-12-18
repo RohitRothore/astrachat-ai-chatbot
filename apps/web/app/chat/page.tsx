@@ -30,6 +30,7 @@ export default function ChatPage() {
   const router = useRouter();
   const [chats, setChats] = useState<Chat[]>([]);
   const [active, setActive] = useState("");
+  const [loadingChats, setLoadingChats] = useState(true);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export default function ChatPage() {
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
+  const activeConversationRef = useRef("");
 
   useEffect(() => {
     const t = getToken();
@@ -59,7 +61,6 @@ export default function ChatPage() {
       setUser({});
     }
     loadChats();
-    loadDocuments();
   }, []);
 
   useEffect(() => {
@@ -87,19 +88,33 @@ export default function ChatPage() {
     try {
       const rows = await api("/chat/conversations");
       setChats(rows);
-      if (rows.length && !active) openChat(rows[0]._id);
+      if (rows.length && !activeConversationRef.current) {
+        await openChat(rows[0]._id);
+      }
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setLoadingChats(false);
     }
   }
-  async function loadDocuments() {
+  function selectConversation(id: string) {
+    activeConversationRef.current = id;
+    setActive(id);
+  }
+  async function loadDocuments(conversationId: string) {
     try {
-      const rows = await api("/chat/documents");
-      setDocuments(rows);
-    } catch (e) {
-      setDocumentError(
-        e instanceof Error ? e.message : "Unable to load your documents.",
+      const rows = await api(
+        `/chat/conversations/${conversationId}/documents`,
       );
+      if (activeConversationRef.current === conversationId) {
+        setDocuments(rows);
+      }
+    } catch (e) {
+      if (activeConversationRef.current === conversationId) {
+        setDocumentError(
+          e instanceof Error ? e.message : "Unable to load chat documents.",
+        );
+      }
     }
   }
   async function uploadDocument(event: React.ChangeEvent<HTMLInputElement>) {
@@ -107,16 +122,28 @@ export default function ChatPage() {
     const file = input.files?.[0];
     if (!file) return;
 
+    let conversationId = activeConversationRef.current;
     setUploadingDocument(true);
     setDocumentError("");
     try {
+      if (!conversationId) {
+        const chat = await api("/chat/conversations", { method: "POST" });
+        conversationId = chat._id;
+        setChats((current) => [chat, ...current]);
+        selectConversation(conversationId);
+        setMessages([]);
+        setDocuments([]);
+      }
       const body = new FormData();
       body.append("file", file);
-      const response = await fetch(`${API}/chat/documents`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${getToken()}` },
-        body,
-      });
+      const response = await fetch(
+        `${API}/chat/conversations/${conversationId}/documents`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${getToken()}` },
+          body,
+        },
+      );
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(result.message)
@@ -124,14 +151,16 @@ export default function ChatPage() {
           : result.message;
         throw new Error(message || "Unable to upload this document.");
       }
-      setDocuments((current) => [
-        result,
-        ...current.filter((document) => document._id !== result._id),
-      ]);
+      await loadDocuments(conversationId);
     } catch (e) {
-      setDocumentError(
-        e instanceof Error ? e.message : "Unable to upload this document.",
-      );
+      if (
+        !conversationId ||
+        activeConversationRef.current === conversationId
+      ) {
+        setDocumentError(
+          e instanceof Error ? e.message : "Unable to upload this document.",
+        );
+      }
     } finally {
       input.value = "";
       setUploadingDocument(false);
@@ -142,33 +171,48 @@ export default function ChatPage() {
       !window.confirm(`Remove "${document.originalName}" from your documents?`)
     )
       return;
+    const conversationId = activeConversationRef.current;
+    if (!conversationId) return;
     setDocumentError("");
     try {
-      await api(`/chat/documents/${document._id}`, { method: "DELETE" });
-      setDocuments((current) =>
-        current.filter((item) => item._id !== document._id),
+      await api(
+        `/chat/conversations/${conversationId}/documents/${document._id}`,
+        { method: "DELETE" },
       );
+      if (activeConversationRef.current === conversationId) {
+        setDocuments((current) =>
+          current.filter((item) => item._id !== document._id),
+        );
+      }
     } catch (e) {
-      setDocumentError(
-        e instanceof Error ? e.message : "Unable to remove this document.",
-      );
+      if (activeConversationRef.current === conversationId) {
+        setDocumentError(
+          e instanceof Error ? e.message : "Unable to remove this document.",
+        );
+      }
     }
   }
   async function openChat(id: string) {
-    setActive(id);
+    selectConversation(id);
+    setDocuments([]);
+    setDocumentError("");
     try {
       const d = await api(`/chat/conversations/${id}`);
+      if (activeConversationRef.current !== id) return;
       setMessages(d.messages);
+      await loadDocuments(id);
     } catch (e: any) {
-      setError(e.message);
+      if (activeConversationRef.current === id) setError(e.message);
     }
   }
   async function newChat() {
     try {
       const c = await api("/chat/conversations", { method: "POST" });
       setChats((v) => [c, ...v]);
-      setActive(c._id);
+      selectConversation(c._id);
       setMessages([]);
+      setDocuments([]);
+      setDocumentError("");
     } catch (e: any) {
       setError(e.message);
     }
@@ -186,8 +230,10 @@ export default function ChatPage() {
       if (!id) {
         const c = await api("/chat/conversations", { method: "POST" });
         id = c._id;
-        setActive(id);
+        selectConversation(id);
         setChats((v) => [c, ...v]);
+        setDocuments([]);
+        setDocumentError("");
       }
       setMessages((v) => [
         ...v,
@@ -271,9 +317,14 @@ export default function ChatPage() {
       setChats(next);
       setPendingDelete(null);
       if (active === id) {
-        setActive(next[0] ? next[0]._id : "");
         setMessages([]);
-        if (next[0]) openChat(next[0]._id);
+        if (next[0]) {
+          await openChat(next[0]._id);
+        } else {
+          selectConversation("");
+          setDocuments([]);
+          setDocumentError("");
+        }
       }
     } catch (err) {
       setDeleteError(
@@ -548,8 +599,8 @@ export default function ChatPage() {
                   Ask about your documents
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  {documents.length}/10 documents · PDF, TXT, or Markdown · up
-                  to 5 MB each
+                  This chat: {documents.length}/10 documents · PDF, TXT, or
+                  Markdown · up to 5 MB each
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   Text is sent to Gemini for embeddings and relevant answer
@@ -558,7 +609,9 @@ export default function ChatPage() {
               </div>
               <button
                 className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={uploadingDocument || documents.length >= 10}
+                disabled={
+                  loadingChats || uploadingDocument || documents.length >= 10
+                }
                 onClick={() => documentInputRef.current?.click()}
                 type="button"
               >
@@ -664,7 +717,8 @@ export default function ChatPage() {
               <span className="font-medium text-slate-700">
                 “{pendingDelete.title}”
               </span>{" "}
-              will be permanently removed. This can&apos;t be undone.
+              and its uploaded documents will be permanently removed. This
+              can&apos;t be undone.
             </p>
             {deleteError && (
               <p

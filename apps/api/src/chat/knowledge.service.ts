@@ -13,7 +13,7 @@ import { KnowledgeChunk, KnowledgeDocument, MessageSource } from "./schemas";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_TEXT_LENGTH = 100_000;
 const MAX_CHUNKS_PER_DOCUMENT = 100;
-const MAX_DOCUMENTS_PER_USER = 10;
+const MAX_DOCUMENTS_PER_CONVERSATION = 10;
 const CHUNK_SIZE = 1200;
 const CHUNK_OVERLAP = 200;
 const MAX_RETRIEVED_CHUNKS = 4;
@@ -98,15 +98,19 @@ export class KnowledgeService {
     private ai: AIService,
   ) {}
 
-  async list(userId: string) {
+  async list(userId: string, conversationId: string) {
     return this.documents
-      .find({ userId })
+      .find({ userId, conversationId })
       .sort({ createdAt: -1 })
       .select("_id originalName mimeType chunkCount createdAt")
       .lean();
   }
 
-  async ingest(userId: string, file: Express.Multer.File) {
+  async ingest(
+    userId: string,
+    conversationId: string,
+    file: Express.Multer.File,
+  ) {
     if (!file?.buffer?.length) {
       throw new BadRequestException(
         "Choose a non-empty PDF, TXT, or Markdown file.",
@@ -134,11 +138,11 @@ export class KnowledgeService {
     }
 
     if (
-      (await this.documents.countDocuments({ userId })) >=
-      MAX_DOCUMENTS_PER_USER
+      (await this.documents.countDocuments({ userId, conversationId })) >=
+      MAX_DOCUMENTS_PER_CONVERSATION
     ) {
       throw new ConflictException(
-        `You can upload up to ${MAX_DOCUMENTS_PER_USER} documents.`,
+        `You can upload up to ${MAX_DOCUMENTS_PER_CONVERSATION} documents per conversation.`,
       );
     }
 
@@ -174,6 +178,7 @@ export class KnowledgeService {
     );
     const document = await this.documents.create({
       userId,
+      conversationId,
       originalName,
       mimeType:
         extension === "pdf"
@@ -188,6 +193,7 @@ export class KnowledgeService {
       await this.chunks.insertMany(
         chunks.map((chunk, index) => ({
           userId,
+          conversationId,
           documentId: document._id,
           chunkIndex: chunk.chunkIndex,
           pageNumber: chunk.pageNumber,
@@ -196,8 +202,16 @@ export class KnowledgeService {
         })),
       );
     } catch (error) {
-      await this.chunks.deleteMany({ documentId: document._id });
-      await this.documents.deleteOne({ _id: document._id });
+      await this.chunks.deleteMany({
+        documentId: document._id,
+        userId,
+        conversationId,
+      });
+      await this.documents.deleteOne({
+        _id: document._id,
+        userId,
+        conversationId,
+      });
       throw error;
     }
 
@@ -210,24 +224,46 @@ export class KnowledgeService {
     };
   }
 
-  async remove(userId: string, documentId: string) {
+  async remove(
+    userId: string,
+    conversationId: string,
+    documentId: string,
+  ) {
     if (!Types.ObjectId.isValid(documentId)) {
       throw new NotFoundException("Document not found.");
     }
     const document = await this.documents.findOne({
       _id: documentId,
       userId,
+      conversationId,
     });
     if (!document) throw new NotFoundException("Document not found.");
 
-    await this.chunks.deleteMany({ documentId: document._id, userId });
-    await this.documents.deleteOne({ _id: document._id, userId });
+    await this.chunks.deleteMany({
+      documentId: document._id,
+      userId,
+      conversationId,
+    });
+    await this.documents.deleteOne({
+      _id: document._id,
+      userId,
+      conversationId,
+    });
     return { success: true };
   }
 
-  async search(userId: string, query: string): Promise<SearchSource[]> {
+  async removeConversation(userId: string, conversationId: string) {
+    await this.chunks.deleteMany({ userId, conversationId });
+    await this.documents.deleteMany({ userId, conversationId });
+  }
+
+  async search(
+    userId: string,
+    conversationId: string,
+    query: string,
+  ): Promise<SearchSource[]> {
     const documents = await this.chunks
-      .find({ userId })
+      .find({ userId, conversationId })
       .select("documentId chunkIndex pageNumber content embedding")
       .lean();
     if (!documents.length) return [];
@@ -247,7 +283,7 @@ export class KnowledgeService {
       ...new Set(ranked.map(({ chunk }) => chunk.documentId)),
     ];
     const documentNames = await this.documents
-      .find({ _id: { $in: documentIds }, userId })
+      .find({ _id: { $in: documentIds }, userId, conversationId })
       .select("_id originalName")
       .lean();
     const namesById = new Map(

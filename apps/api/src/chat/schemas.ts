@@ -51,8 +51,10 @@ MessageSchema.index({ conversationId: 1, createdAt: 1 });
 
 @Schema({ timestamps: true })
 export class KnowledgeDocument {
-  @Prop({ type: Types.ObjectId, required: true, index: true })
+  @Prop({ type: Types.ObjectId, required: true })
   userId: Types.ObjectId;
+  @Prop({ type: Types.ObjectId, required: true })
+  conversationId: Types.ObjectId;
   @Prop({ required: true }) originalName: string;
   @Prop({ required: true }) mimeType: string;
   @Prop({ required: true }) chunkCount: number;
@@ -62,13 +64,19 @@ export class KnowledgeDocument {
 export type KnowledgeDocumentDocument = HydratedDocument<KnowledgeDocument>;
 export const KnowledgeDocumentSchema =
   SchemaFactory.createForClass(KnowledgeDocument);
-KnowledgeDocumentSchema.index({ userId: 1, createdAt: -1 });
+KnowledgeDocumentSchema.index({
+  userId: 1,
+  conversationId: 1,
+  createdAt: -1,
+});
 
 @Schema({ timestamps: true })
 export class KnowledgeChunk {
-  @Prop({ type: Types.ObjectId, required: true, index: true })
+  @Prop({ type: Types.ObjectId, required: true })
   userId: Types.ObjectId;
-  @Prop({ type: Types.ObjectId, required: true, index: true })
+  @Prop({ type: Types.ObjectId, required: true })
+  conversationId: Types.ObjectId;
+  @Prop({ type: Types.ObjectId, required: true })
   documentId: Types.ObjectId;
   @Prop({ required: true }) chunkIndex: number;
   @Prop() pageNumber?: number;
@@ -78,7 +86,11 @@ export class KnowledgeChunk {
 export type KnowledgeChunkDocument = HydratedDocument<KnowledgeChunk>;
 export const KnowledgeChunkSchema =
   SchemaFactory.createForClass(KnowledgeChunk);
-KnowledgeChunkSchema.index({ userId: 1, documentId: 1 });
+KnowledgeChunkSchema.index({
+  userId: 1,
+  conversationId: 1,
+  documentId: 1,
+});
 
 @Schema({ timestamps: true })
 export class UsageLog {

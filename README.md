@@ -38,10 +38,10 @@ Administrators can view application metrics and manage registered users.
 - **Conversation management:** Create, list, open, rename, and delete conversations.
 - **Conversation context:** Uses recent messages from the active conversation to provide context for the next response.
 - **Document Q&A (RAG):** Upload PDF, TXT, or Markdown documents, retrieve relevant passages with Gemini embeddings, and receive answers with persisted source citations.
-- **Per-user knowledge base:** Stores document text and embeddings in MongoDB; each user's documents are isolated from other users.
+- **Per-conversation knowledge base:** Stores document text and embeddings in MongoDB; each document is searchable only in the conversation where it was uploaded.
 - **Admin dashboard:** Displays application metrics and supports paginated user listing and account activation/deactivation.
 - **Usage tracking:** Stores request outcomes and usage metadata.
-- **Persistent storage:** Uses MongoDB collections for users, conversations, messages, and usage logs.
+- **Persistent storage:** Uses MongoDB collections for users, conversations, messages, conversation-scoped knowledge documents and chunks, and usage logs.
 - **Monorepo setup:** Organizes the frontend and backend with PNPM workspaces and Turborepo.
 
 ## Tech Stack
@@ -80,12 +80,12 @@ flowchart TB
 1. The user submits a message from the Next.js chat interface.
 2. The API validates the JWT and verifies conversation ownership.
 3. The user's message is saved and the API embeds the query with the configured Gemini embedding model.
-4. The API compares the query with only that user's stored document embeddings and selects relevant passages.
+4. The API compares the query with only the active conversation's document embeddings and selects relevant passages.
 5. Gemini streams an answer with source excerpts and instructions to cite them.
 6. Response chunks and source citations are sent to the browser as SSE events.
 7. The completed assistant response, citations, and usage outcome are stored.
 
-Uploads are limited to 10 documents per user, 5 MB per file, and 100 text passages per document. PDF extraction works with text-based PDFs; scanned PDFs require OCR, which is not included. Gemini embedding and generation requests use your Gemini API quota, which may have free-tier limits and can change. MongoDB stores the vectors, so no separate paid vector database is required.
+Uploads are limited to 10 documents per conversation, 5 MB per file, and 100 text passages per document. Uploading with no active conversation creates one automatically. PDF extraction works with text-based PDFs; scanned PDFs require OCR, which is not included. Gemini embedding and generation requests use your Gemini API quota, which may have free-tier limits and can change. MongoDB stores the vectors, so no separate paid vector database is required.
 
 ## Project Structure
 
@@ -244,9 +244,9 @@ Authorization: Bearer <access-token>
 | `PATCH` | `/chat/conversations/:id` | Rename a conversation |
 | `DELETE` | `/chat/conversations/:id` | Delete a conversation and its messages |
 | `POST` | `/chat/conversations/:id/messages` | Send a message and receive an SSE stream |
-| `GET` | `/chat/documents` | List the authenticated user's knowledge documents |
-| `POST` | `/chat/documents` | Upload and index a PDF, TXT, or Markdown file (`multipart/form-data`, field `file`) |
-| `DELETE` | `/chat/documents/:id` | Delete a document and its indexed passages |
+| `GET` | `/chat/conversations/:id/documents` | List documents attached to a conversation |
+| `POST` | `/chat/conversations/:id/documents` | Upload and index a document for a conversation (`multipart/form-data`, field `file`) |
+| `DELETE` | `/chat/conversations/:id/documents/:documentId` | Delete a conversation's document and indexed passages |
 
 ### Admin
 
@@ -266,11 +266,11 @@ Admin endpoints require a valid JWT with the `admin` role.
 | `users` | User identity, password hash, role, and active status |
 | `conversations` | Conversation owner, title, summary field, and timestamps |
 | `messages` | User and assistant messages linked to a conversation and user |
-| `knowledgedocuments` | User-owned uploaded document metadata |
-| `knowledgechunks` | Document passages and Gemini embedding vectors, scoped to each user |
+| `knowledgedocuments` | Uploaded document metadata scoped to a user and conversation |
+| `knowledgechunks` | Document passages and Gemini embedding vectors scoped to a user and conversation |
 | `usagelogs` | Model name, request status, response time, and usage metadata |
 
-Conversation context is based on a bounded number of recent messages from the current conversation. Document retrieval searches only the authenticated user's uploaded documents. Vector similarity is calculated in the API, which is suitable for this project's small per-user document limit.
+Conversation context is based on a bounded number of recent messages from the current conversation. Document retrieval searches only documents attached to that authenticated user's current conversation. Vector similarity is calculated in the API, which is suitable for this project's small per-conversation document limit.
 
 ## Security Notes
 
@@ -279,7 +279,7 @@ Conversation context is based on a bounded number of recent messages from the cu
 - Admin routes use role-based authorization.
 - Conversation reads and mutations verify conversation ownership.
 - The Gemini API key is accessed by the backend and must not be exposed in client-side code.
-- Uploaded documents are private to their owner; the text and embeddings are sent to Gemini for embedding and relevant excerpts are sent to Gemini when answering.
+- Uploaded documents are private to their owner and conversation; the text and embeddings are sent to Gemini for embedding and relevant excerpts are sent to Gemini when answering.
 - Uploaded files are processed in memory and are not written to the API server's filesystem.
 - Request DTOs validate chat message and conversation title lengths.
 - The API configures CORS for the configured web origin.

@@ -49,9 +49,13 @@ export class ChatService {
   }
   async remove(userId: string, id: string) {
     const c = await this.owned(userId, id);
+    await this.knowledge.removeConversation(userId, c._id.toString());
     await this.messages.deleteMany({ conversationId: c._id });
     await this.conversations.deleteOne({ _id: c._id });
     return { success: true };
+  }
+  async assertOwned(userId: string, id: string) {
+    await this.owned(userId, id);
   }
   async *send(
     userId: string,
@@ -84,7 +88,7 @@ export class ChatService {
       const prompt = history
         .reverse()
         .map((m) => ({ role: m.role, content: m.content }));
-      const retrieved = await this.knowledge.search(userId, text);
+      const retrieved = await this.knowledge.search(userId, id, text);
       const systemInstruction = retrieved.length
         ? [
             "Answer the user's question using the provided source excerpts when relevant.",
